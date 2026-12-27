@@ -31,6 +31,7 @@ import type {
     HcCall,
     Monitor,
     Rect,
+    HcTool,
 } from "hlwmlib";
 
 export type { Client, HcCall, HcResult, Monitor, Rect };
@@ -110,11 +111,37 @@ export const LOCK_ATTR = "my_hlwmi_lock";
 /** The agent-lock attr (defined below); the result type comes from
  *  hlwmlib (shared depot home) via the re-export at the top. */
 export async function hc(...args: string[]): Promise<HcResult | null> {
-    // I2: NO bare-name fallback — a PATH-resolved herbstclient could be
-    // an agentic shim (the recursion shape). Unresolvable = THROW.
-    const bin = resolveUtility(HERBSTCLIENT);
-    if (!bin) throw new Error("the herbstclient binary is unresolvable (the WM is unreachable)");
+    return statement("herbstclient", ...args);
+}
+
+// ------------------------------------------------------------------
+// The monadic gateway: hc-based STATEMENTS (the closed HcTool union
+// from hlwmlib — herbstclient/herbstutil/herbctl only) through the
+// ONE absolute-path, shim-guarded, journaled runner. No other spawn
+// of a whitelisted tool exists (the hook-transport children aside,
+// which route through fire()) — this is what makes every WM-state
+// call a sequence of hc statements: the type refuses everything else.
+// ------------------------------------------------------------------
+
+/** The ONE statement runner (monadic gateway). */
+export async function statement(tool: HcTool, ...args: string[]): Promise<HcResult | null> {
+    // I2: NO bare-name fallback — a PATH-resolved binary could be an
+    // agentic shim (the recursion shape). Unresolvable = THROW.
+    const bin = resolveUtility(tool);
+    if (!bin) throw new Error(`the ${tool} binary is unresolvable (the WM is unreachable)`);
     return hcRaw(bin, args);
+}
+
+/** Fire-and-forget statement (all streams ignored — hook emission
+ *  and transport children). Journaled, absolute-resolved; not for
+ *  statement composition (no result is produced). */
+export function fire(tool: HcTool, ...args: string[]): void {
+    const bin = resolveUtility(tool);
+    if (!bin) throw new Error(`the ${tool} binary is unresolvable (the WM is unreachable)`);
+    recordCall(bin, args);
+    Bun.spawn([bin, ...args], {
+        stdin: "ignore", stdout: "ignore", stderr: "ignore",
+    });
 }
 
 export async function hcRaw(
@@ -275,9 +302,7 @@ export interface MonitorAttrs {
 /** The ONE focused-monitor read (exception-first; the shared body
  *  that observer.ts and the daemon placement both route through). */
 export async function readFocusedMonitor(): Promise<MonitorAttrs> {
-    const herbstutil = resolveUtility("herbstutil");
-    if (!herbstutil) throw new Error("the herbstutil binary is unresolvable (the monitor geometry)");
-    const mon = await hcRaw(herbstutil, ["attr", "monitors.focus."]);
+    const mon = await statement("herbstutil", "attr", "monitors.focus.");
     if (!mon?.ok) throw new Error("the monitor geometry read failed");
     let parsed: unknown;
     try {

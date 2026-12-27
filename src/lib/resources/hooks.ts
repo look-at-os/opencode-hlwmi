@@ -16,6 +16,7 @@
 
 import { recordCall } from "../trace.js";
 import { soft } from "../soft.js";
+import { fire } from "../wm.js";
 
 export interface HookEvent {
     name: string;
@@ -49,13 +50,9 @@ class HookStream {
     }
 
     private async emitHook(name: string, ...args: string[]): Promise<void> {
-        const bin = await resolveHc();
-        if (!bin) return;
-        recordCall(bin, ["emit_hook", name, ...args]);
-        const proc = Bun.spawn([bin, "emit_hook", name, ...args], {
-            stdin: "ignore", stdout: "ignore", stderr: "ignore",
-        });
-        await proc.exited;
+        // the statement gateway's fire-and-forget (journaled,
+        // absolute-resolved — no local resolve/Bun.spawn here)
+        fire("herbstclient", "emit_hook", name, ...args);
     }
 
     /** The stream child (exactly one; respawn on abnormal exit). */

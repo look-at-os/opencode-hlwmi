@@ -19,7 +19,7 @@
 // everything AND closes the dunst stack (the Mod-u recall).
 
 import { spawnNotification, NOTIF_APP } from "./notify.js";
-import { hcRaw } from "./wm.js";
+import { resolveUtility } from "./wm.js";
 import { soft } from "./soft.js";
 
 export interface NotificationKey {
@@ -184,7 +184,12 @@ export class NotifyManager {
     cancelAll(): void {
         for (const n of this.notifications.values()) n.cancel();
         this.notifications.clear();
-        hcRaw("dunstctl", ["close-all"]);
+        // shim-guarded absolute resolution (a bare-name spawn would
+        // bypass the shim skip by design rule); dunstctl is NOT one
+        // of the whitelisted region tools — it stays outside the
+        // statement surface, fired-and-detached.
+        const dunstctl = resolveUtility("dunstctl");
+        if (dunstctl) void Bun.spawn([dunstctl, "close-all"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
         this.onAllCancelled();
     }
 }
