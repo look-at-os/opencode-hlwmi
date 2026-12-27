@@ -26,7 +26,7 @@
 
 import { recordCall } from "./trace.js";
 import { soft } from "./soft.js";
-import { hc, hcRaw, ensureLockAttr, listClients, resolveUtility, type MonitorAttrs } from "./wm.js";
+import { hc, ensureLockAttr, listClients, type MonitorAttrs } from "./wm.js";
 import { ensureRuntimeDir, runtimeFile } from "./runtime.js";
 import { getHookStream, emitHook } from "./resources/hooks.js";
 

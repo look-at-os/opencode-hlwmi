@@ -6,7 +6,7 @@
 
 import { defineCommand } from "@bunli/core";
 
-import { hcRaw } from "../lib/wm.js";
+import { hcRaw, resolveUtility } from "../lib/wm.js";
 import { authedCall, readMeta, metaAlive } from "../lib/daemon/client.js";
 import { loadJournal } from "../lib/interrupted.js";
 import { spawnNotification, ENGAGE_TITLE, ENGAGE_BODY } from "../lib/notify.js";
@@ -15,11 +15,14 @@ export default defineCommand({
     name: "review" as never,
     description: "minimize all dunst notifications, then re-show every agent-focus notification",
     handler: async () => {
-        // 1) minimize everything dunst currently holds
-        void await hcRaw("dunstctl", ["close-all"]); // best-effort minimize
+        // 1) minimize everything dunst currently holds (the shim
+        // guard: dunstctl stays out of the statement surface, but it
+        // resolves ABSOLUTE — a PATH shim must never be spawn-able)
+        const dunstctl = resolveUtility("dunstctl");
+        if (dunstctl) void await hcRaw(dunstctl, ["close-all"]); // best-effort minimize
         // pop the history so the minimized stack drains as needed
         for (let i = 0; i < 5; i++) {
-            void await hcRaw("dunstctl", ["history-pop"]); // best-effort drain
+            if (dunstctl) void await hcRaw(dunstctl, ["history-pop"]); // best-effort drain
         }
 
         // 2) daemon-first re-show (the daemon re-arms its state machine)
