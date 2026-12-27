@@ -75,7 +75,11 @@ export async function ensureDaemon(opts: EnsureDaemonOptions = {}): Promise<Daem
             // the REACTIVE wait: the socket file's REMOVAL is the event
             // (Bun.watch on the runtime dir — no polling, no sleeps)
             await watchSocketGone(existing.pid);
-            Bun.spawnSync(["dunstctl", "close-all"]); // the old stack recalled (the resignation freed the arm)
+            // shim-guarded absolute resolution (the bare-name bypass
+            // would spawn any PATH shim — the recursion shape); the
+            // old stack recalled (the resignation freed the arm)
+            const dunstctl = resolveUtility("dunstctl");
+            if (dunstctl) Bun.spawnSync([dunstctl, "close-all"]);
         } else {
             return existing;
         }
