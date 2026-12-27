@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@bunli/core": "latest",
+    "hlwmlib": "github:look-at-os/hlwmlib",
     "zod": "^4.6.6"
   },
   "devDependencies": {

@@ -26,7 +26,7 @@
 
 import { recordCall } from "./trace.js";
 import { soft } from "./soft.js";
-import { hc, hcRaw, ensureLockAttr, listClients, resolveUtility } from "./wm.js";
+import { hc, hcRaw, ensureLockAttr, listClients, resolveUtility, type MonitorAttrs } from "./wm.js";
 import { ensureRuntimeDir, runtimeFile } from "./runtime.js";
 import { getHookStream, emitHook } from "./resources/hooks.js";
 
@@ -125,7 +125,7 @@ exit 0
  *  the herbstutil JSON shape (attributes.geometry as numbers).
  *  EXCEPTION-FIRST: unresolvable/missing geometry throws. */
 export function geometryFromMonitor(
-    attrs: any,
+    attrs: MonitorAttrs,
     cols: number,
     rows: number,
 ): { w: number; h: number; x: number; y: number } {
@@ -193,7 +193,7 @@ export class ManagedTerminal {
      *  lands the winid) — the writes VERIFIED (the placement is the
      *  contract; a failed geometry write is a wrong-positioned
      *  terminal posing as placed) */
-    async place(monitorAttrs: any): Promise<void> {
+    async place(monitorAttrs: MonitorAttrs): Promise<void> {
         if (!this.winid) throw new Error("place before the window id is known");
         const { w, h, x, y } = geometryFromMonitor(monitorAttrs, this.cols, this.rows);
         if (!this.opts.tiling) {
@@ -209,7 +209,7 @@ export class ManagedTerminal {
     }
 
     /** grow to the reported bounds (within caps) */
-    async grow(monitorAttrs: any, cols: number, rows: number): Promise<void> {
+    async grow(monitorAttrs: MonitorAttrs, cols: number, rows: number): Promise<void> {
         this.cols = Math.min(GROW_CAP_COLS, Math.max(this.cols, cols));
         this.rows = Math.min(GROW_CAP_ROWS, Math.max(this.rows, rows));
         if (this.winid && !this.opts.tiling) await this.place(monitorAttrs);
@@ -327,18 +327,10 @@ export async function spawnObserver(
 
 /** The focused monitor's attr payload (the herbstutil JSON; the
  *  shared read for the daemon's placement AND the standalone CLI).
- *  EXCEPTION-FIRST: unresolvable/missing geometry throws. */
-export async function readMonitorAttrs(): Promise<any> {
-    const herbstutil = resolveUtility("herbstutil");
-    if (!herbstutil) throw new Error("the herbstutil binary is unresolvable (the monitor geometry)");
-    const mon = await hcRaw(herbstutil, ["attr", "monitors.focus."]);
-    if (!mon?.ok) throw new Error("the monitor geometry read failed");
-    try {
-        return JSON.parse(mon.stdout)?.attributes;
-    } catch (e) {
-        throw new Error(`the monitor geometry parse failed: ${e instanceof Error ? e.message : e}`);
-    }
-}
+ *  EXCEPTION-FIRST: unresolvable/missing geometry throws.
+ *  The BODY is consolidated in wm.ts (readFocusedMonitor) — the
+ *  daemon's placement route and this CLI surface share it. */
+export { readFocusedMonitor as readMonitorAttrs } from "./wm.js";
 
 async function resolveTerminal(): Promise<string | null> {
     const candidates = [process.env.HLWMI_TERMINAL, process.env.TERMINAL, process.env.XTERM, "alacritty"]

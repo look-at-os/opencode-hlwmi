@@ -6,6 +6,7 @@
       "name": "opencode-hlwmi",
       "dependencies": {
         "@bunli/core": "latest",
+        "hlwmlib": "github:look-at-os/hlwmlib",
         "zod": "^4.6.6",
       },
       "devDependencies": {
@@ -230,6 +231,8 @@
     "fuse.js": ["fuse.js@7.5.0", "", {}, "sha512-sQtrEfA+ez/3G0cCZecF70oqpCRttCexYUG4mUrtWL49ULUzUyxokt5kyqwtKzj1270RaKih+hcP3qLcumccow=="],
 
     "gifwrap": ["gifwrap@0.10.1", "", { "dependencies": { "image-q": "^4.0.0", "omggif": "^1.0.10" } }, "sha512-2760b1vpJHNmLzZ/ubTtNnEx5WApN/PYWJvXvgS+tL1egTTthayFYIQQNi136FLEDcN/IyEY2EcGpIITD6eYUw=="],
+
+    "hlwmlib": ["hlwmlib@github:look-at-os/hlwmlib#8770c02", {}, "look-at-os-hlwmlib-8770c02", "sha512-T53GdSgGNg2OOKa36OWayqtMyaS11WoasMdN9VtZ2KzPg1Dpu3N+0C00VDFmwNc3gMOHpyzJYfXVSEuwRdkE2A=="],
 
     "ieee754": ["ieee754@1.2.1", "", {}, "sha512-dcyqhDvX1C46lXZcVqCpK+FtMRQVdIMN6/Df5js2zouUsqG7I6sFxitIC+7KYK29KdXOLHdu9zL4sFnoVQnqaA=="],
 

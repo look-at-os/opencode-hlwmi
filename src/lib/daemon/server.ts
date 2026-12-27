@@ -28,7 +28,7 @@ import { DAEMON_META, DAEMON_SOCKET } from "./protocol.js";
 import { readMeta, metaAlive, probeSocket } from "./client.js";
 import { ensureRuntimeDir } from "../runtime.js";
 import { readState } from "../lock.js";
-import { hc, ensureLockAttr, listClients, matchWindowForTitle } from "../wm.js";
+import { hc, ensureLockAttr, listClients, matchWindowForTitle, readFocusedMonitor, type MonitorAttrs } from "../wm.js";
 import { BUILD } from "../build-meta.js";
 import { ordered, scanSessions } from "../probe.js";
 import { interruptSession, sendSynthetic, sendPrompt } from "../opencode-api.js";
@@ -87,7 +87,7 @@ export class Supervisor {
     server: any = null;
     /** the observer handles (the stdio-held terminals) */
     observers = new Map<string, any>();
-    registerMonitorAttrsCache: any = null;
+    registerMonitorAttrsCache: MonitorAttrs | null = null;
     machine: PauseMachine | null = null;
 
     /** the fold context for the machine events */
@@ -212,20 +212,14 @@ export class Supervisor {
 
     // ---- notifications (the managed-object state machine) ---------------
 
-    /** the focused monitor's attr payload (read through herbstutil;
-     *  cached per placement — the monitor does not move mid-pause) */
-    async registerMonitorAttrs(): Promise<any> {
-        const { resolveUtility, hcRaw } = await import("../wm.js");
-        const herbstutil = resolveUtility("herbstutil");
-        if (!herbstutil) throw new Error("the herbstutil binary is unresolvable (the monitor geometry)");
-        const mon = await hcRaw(herbstutil, ["attr", "monitors.focus."]);
-        if (!mon?.ok) throw new Error("the monitor geometry read failed");
-        try {
-            this.registerMonitorAttrsCache = JSON.parse(mon.stdout)?.attributes;
-            return this.registerMonitorAttrsCache;
-        } catch (e) {
-            throw new Error(`the monitor geometry parse failed: ${e instanceof Error ? e.message : e}`);
+    /** the focused monitor's attr payload (read through the
+     *  CONSOLIDATED read in wm.ts; cached per placement — the monitor
+     *  does not move mid-pause) */
+    async registerMonitorAttrs(): Promise<MonitorAttrs> {
+        if (!this.registerMonitorAttrsCache) {
+            this.registerMonitorAttrsCache = await readFocusedMonitor();
         }
+        return this.registerMonitorAttrsCache;
     }
 
     /** the event wiring (the hook stream — ZERO polling): observer
@@ -238,8 +232,12 @@ export class Supervisor {
             const t = observer();
             if (!t) return;
             t.winid = e.args[1];
-            void t.place(this.registerMonitorAttrsCache).catch((err: unknown) =>
-                console.error("hlwm daemon: observer place failed:", err));
+            if (this.registerMonitorAttrsCache) {
+                void t.place(this.registerMonitorAttrsCache).catch((err: unknown) =>
+                    console.error("hlwm daemon: observer place failed:", err));
+            } else {
+                console.error("hlwm daemon: observer place skipped (the monitor geometry was never registered)");
+            }
         });
         hooks.subscribe("focus_changed", (e) => {
             const t = observer();

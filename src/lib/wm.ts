@@ -21,6 +21,20 @@ import { readlinkSync, statSync } from "node:fs";
 import path from "node:path";
 import { soft } from "./soft.js";
 
+// hlwmlib is the shared depot home for the WM-domain types: consumers
+// re-import, never redefine. THIS file re-exports the ones hlwmi's
+// surface speaks, and maps its wire-named shapes (hlwm's own attr
+// names: winid/class) onto the canonical Client record.
+import type {
+    Client,
+    HcResult,
+    HcCall,
+    Monitor,
+    Rect,
+} from "hlwmlib";
+
+export type { Client, HcCall, HcResult, Monitor, Rect };
+
 /** The lock attribute (see LOCK_ATTR note below). */
 export const HERBSTCLIENT = "herbstclient";
 
@@ -93,13 +107,8 @@ export function resolveUtility(name: string): string | null {
  *  `my_hlwmi_lock` (same semantics: string, "" = unlocked). */
 export const LOCK_ATTR = "my_hlwmi_lock";
 
-export interface HcResult {
-    ok: boolean;
-    stdout: string;
-    stderr: string;
-    code: number;
-}
-
+/** The agent-lock attr (defined below); the result type comes from
+ *  hlwmlib (shared depot home) via the re-export at the top. */
 export async function hc(...args: string[]): Promise<HcResult | null> {
     // I2: NO bare-name fallback — a PATH-resolved herbstclient could be
     // an agentic shim (the recursion shape). Unresolvable = THROW.
@@ -244,4 +253,71 @@ export function matchWindowForTitle(clients: ClientInfo[], sessionTitle: string 
     }
     // untitled session: any opencode-marked client (the "OC | " prefix)
     return clients.find((c) => c.title.startsWith(OPENCODE_TITLE_PREFIX)) ?? null;
+}
+
+// ------------------------------------------------------------------
+// The monitor read — the consolidated body (observer.ts and
+// daemon/server.ts both carried this verbatim, untyped). The
+// MonitorAttrs shape is what the placement machinery consumes
+// (geometry is herbstutil's typed WxH object — never hand-split).
+// ------------------------------------------------------------------
+
+/** The focused monitor's attr payload, typed. */
+export interface MonitorAttrs {
+    geometry: Rect;
+    pad_down?: number;
+    pad_up?: number;
+    name?: string;
+    /** hlwmlib's canonical Monitor derives from this via toMonitor(). */
+    [attr: string]: unknown;
+}
+
+/** The ONE focused-monitor read (exception-first; the shared body
+ *  that observer.ts and the daemon placement both route through). */
+export async function readFocusedMonitor(): Promise<MonitorAttrs> {
+    const herbstutil = resolveUtility("herbstutil");
+    if (!herbstutil) throw new Error("the herbstutil binary is unresolvable (the monitor geometry)");
+    const mon = await hcRaw(herbstutil, ["attr", "monitors.focus."]);
+    if (!mon?.ok) throw new Error("the monitor geometry read failed");
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(mon.stdout)?.attributes;
+    } catch (e) {
+        throw new Error(`the monitor geometry parse failed: ${e instanceof Error ? e.message : e}`);
+    }
+    const geo = (parsed as MonitorAttrs | undefined)?.geometry;
+    if (!geo || typeof geo.width !== "number" || typeof geo.height !== "number") {
+        throw new Error(`monitor geometry shape (got '${JSON.stringify(geo)?.slice(0, 80)}')`);
+    }
+    return parsed as MonitorAttrs;
+}
+
+/** Map a monitor-attr payload onto hlwmlib's canonical Monitor. */
+export function toMonitor(attrs: MonitorAttrs): Monitor {
+    const g = attrs.geometry;
+    return {
+        index: typeof attrs.index === "number" ? attrs.index : 0,
+        name: typeof attrs.name === "string" ? attrs.name : undefined,
+        geometry: {
+            x: typeof g.x === "number" ? g.x : 0,
+            y: typeof g.y === "number" ? g.y : 0,
+            width: g.width,
+            height: g.height,
+        },
+    };
+}
+
+/** Map hlwmi's wire-named ClientInfo (the WM's own attr names) onto
+ *  hlwmlib's canonical Client record (wid/cls). */
+export function asClient(info: ClientInfo): Client {
+    return {
+        wid: info.winid,
+        cls: info.klass,
+        min: info.minimized,
+        title: info.title,
+        tag: info.tag,
+        pid: info.pid ?? undefined,
+        minimized: info.minimized,
+        urgent: info.urgent,
+    };
 }
